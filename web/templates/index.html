@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Trade Algo V2 (:{{ server_port }}) - A股中频量化交易 & 底仓做T终端</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <link rel="stylesheet" href="/static/css/style.css?v=2.0.0">
+</head>
+<body>
+    <div class="app-layout">
+        <header class="top-nav">
+            <div class="brand">
+                <div class="logo-icon"><i class="fa-solid fa-bolt-lightning"></i></div>
+                <div>
+                    <h1 class="logo-title">
+                        STOCK TRADE ALGO
+                        <span class="badge-version">V2 中频量化 · :{{ server_port }}</span>
+                    </h1>
+                    <p class="logo-subtitle">A-Share Middle-Frequency Engine (30m/60m Multi-Factor Alpha + VWAP + T+1 &amp; Intraday T+0 做T)</p>
+                </div>
+            </div>
+
+            <div class="watchlist-section">
+                <div class="quick-watchlist" id="watchlistContainer">
+                    {% for item in watchlist %}
+                    <div class="watchlist-pill {% if loop.first %}active{% endif %}" data-code="{{ item.code }}">
+                        <button class="pill-select-btn" type="button" title="{{ item.desc or item.name }}">
+                            <span class="code">{{ item.code }}</span>
+                            <span class="name">{{ item.name }}</span>
+                        </button>
+                        <button class="pill-del-btn" type="button" title="移除 {{ item.name }}" data-code="{{ item.code }}">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="watchlist-actions">
+                    <button class="btn-add-stock-pill" id="openAddModalBtn" type="button">
+                        <i class="fa-solid fa-plus"></i> 添加自选
+                    </button>
+                    <button class="btn-reset-pills" id="resetWatchlistBtn" type="button" title="恢复默认自选股">
+                        <i class="fa-solid fa-rotate-left"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="nav-actions">
+                <span class="system-status"><span class="dot"></span> V2 中频引擎 :{{ server_port }}</span>
+            </div>
+        </header>
+
+        <div class="workspace">
+            <aside class="sidebar">
+                <div class="panel-header">
+                    <h2><i class="fa-solid fa-sliders"></i> V2 中频参数控制台</h2>
+                    <span class="tooltip-text">30m/60m K线 + VWAP + 做T</span>
+                </div>
+
+                <form id="backtestForm" class="control-form">
+                    <div class="form-group">
+                        <label for="stockCode"><i class="fa-solid fa-magnifying-glass"></i> 标的代码 (A股/ETF)</label>
+                        <div class="input-with-action">
+                            <input type="text" id="stockCode" name="code" value="603986" placeholder="如 603986, 002463">
+                            <span class="stock-badge" id="currentStockName">兆易创新</span>
+                        </div>
+                        <div class="stock-input-toolbar">
+                            <button type="button" id="sidebarAddWatchlistBtn" class="btn-subaction"><i class="fa-solid fa-star"></i> 加入自选</button>
+                            <button type="button" id="sidebarRemoveWatchlistBtn" class="btn-subaction danger"><i class="fa-regular fa-trash-can"></i> 移出自选</button>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group half">
+                            <label for="timeframeSelect"><i class="fa-regular fa-clock"></i> 中频周期</label>
+                            <select id="timeframeSelect" name="timeframe" class="select-control">
+                                <option value="60m" selected>60分钟 (2年历史)</option>
+                                <option value="30m">30分钟 (1年历史)</option>
+                                <option value="15m">15分钟 (6月历史)</option>
+                                <option value="5m">5分钟 (2月历史)</option>
+                            </select>
+                        </div>
+                        <div class="form-group half">
+                            <label for="initialCash"><i class="fa-solid fa-yen-sign"></i> 单股本金</label>
+                            <input type="number" id="initialCash" name="initial_cash" value="100000" step="10000" min="10000">
+                        </div>
+                    </div>
+
+                    <div class="section-divider"><span>多因子风控与波段止盈</span></div>
+
+                    <div class="form-group">
+                        <div class="label-with-val">
+                            <label for="takeProfitPct"><i class="fa-solid fa-crosshairs"></i> 波段目标止盈</label>
+                            <span class="val-display" id="tpVal">+25.0%</span>
+                        </div>
+                        <input type="range" id="takeProfitPct" min="0.08" max="0.40" step="0.01" value="0.25">
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-with-val">
+                            <label for="stopLossPct"><i class="fa-solid fa-shield-halved"></i> 主板基础硬止损</label>
+                            <span class="val-display" id="slVal">-5.5%</span>
+                        </div>
+                        <input type="range" id="stopLossPct" min="0.025" max="0.10" step="0.005" value="0.055">
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-with-val">
+                            <label for="atrMultiplier"><i class="fa-solid fa-wave-square"></i> ATR 吊灯止盈追踪</label>
+                            <span class="val-display" id="atrVal">3.2 × ATR</span>
+                        </div>
+                        <input type="range" id="atrMultiplier" min="1.8" max="4.5" step="0.1" value="3.2">
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-with-val">
+                            <label for="entryScore"><i class="fa-solid fa-ranking-star"></i> Alpha 评分阈值</label>
+                            <span class="val-display" id="scoreVal">55 分</span>
+                        </div>
+                        <input type="range" id="entryScore" min="40" max="75" step="1" value="55">
+                    </div>
+
+                    <div class="toggles-box">
+                        <label class="toggle-item">
+                            <input type="checkbox" id="enableDailyRegime" checked>
+                            <span class="toggle-text">日线多空过滤 (Zero-Lookahead)</span>
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" id="enableT0" checked>
+                            <span class="toggle-text">开启盘中底仓做T (T+0 高抛低吸)</span>
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" id="autoBoardScaling" checked>
+                            <span class="toggle-text">科创/创业20%振幅自适应风控</span>
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" id="enableOversoldSwing">
+                            <span class="toggle-text">启用极端超跌反弹模式</span>
+                        </label>
+                    </div>
+
+                    <button type="submit" class="btn-primary" id="runBacktestBtn">
+                        <i class="fa-solid fa-play"></i> 运行单股中频回测
+                    </button>
+                    <button type="button" class="btn-portfolio" id="runPortfolioBtn">
+                        <i class="fa-solid fa-layer-group"></i> 9股组合一键回测 (¥90万)
+                    </button>
+                </form>
+
+                <div class="a-share-rules-card">
+                    <h3><i class="fa-solid fa-scale-balanced"></i> A股中频仿真规则</h3>
+                    <ul>
+                        <li><strong>严格 T+1：</strong> 当日买入/做T低吸股份锁定至次日</li>
+                        <li><strong>盘中 T+0：</strong> 仅对已解锁底仓高抛低吸或低吸高抛</li>
+                        <li><strong>完整费用：</strong> 万三佣金(最低¥5)+千0.5印花税+滑点</li>
+                        <li><strong>无未来函数：</strong> 日线均线采用前一交易日收盘数据</li>
+                    </ul>
+                </div>
+            </aside>
+
+            <main class="main-content">
+                <section class="metrics-grid">
+                    <div class="metric-card highlight">
+                        <div class="metric-label">策略累计收益 <span class="sub" id="mExcessAlpha">--</span></div>
+                        <div class="metric-value" id="mTotalReturn">--</div>
+                        <div class="metric-footer" id="mBenchmarkCompare">买入持有: --</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">夏普 / 卡玛比率</div>
+                        <div class="metric-value" id="mSharpe">--</div>
+                        <div class="metric-footer" id="mCalmar">Calmar: --</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">最大回撤 (Bar级)</div>
+                        <div class="metric-value danger" id="mMaxDrawdown">--</div>
+                        <div class="metric-footer" id="mVolatility">年化波动率: --</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">交易胜率 &amp; 盈亏比</div>
+                        <div class="metric-value" id="mWinRate">--</div>
+                        <div class="metric-footer" id="mProfitFactor">获利因子 PF: --</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">波段 / 做T 次数</div>
+                        <div class="metric-value" id="mTotalTrades">--</div>
+                        <div class="metric-footer" id="mT0Pnl">做T净利: --</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">期末总资产 (RMB)</div>
+                        <div class="metric-value" id="mFinalEquity">--</div>
+                        <div class="metric-footer" id="mExposure">仓位暴露: --</div>
+                    </div>
+                </section>
+
+                <div class="charts-tabs-container">
+                    <div class="tabs-header">
+                        <div class="tabs-buttons">
+                            <button class="tab-btn active" data-tab="klineTab"><i class="fa-solid fa-chart-candlestick"></i> 中频 K线 &amp; VWAP / Alpha</button>
+                            <button class="tab-btn" data-tab="equityTab"><i class="fa-solid fa-chart-area"></i> 资金净值 &amp; 回撤</button>
+                            <button class="tab-btn" data-tab="portfolioTab"><i class="fa-solid fa-layer-group"></i> 9股组合批测 (¥90万)</button>
+                            <button class="tab-btn" data-tab="tradesTab"><i class="fa-solid fa-list-check"></i> 交易明细 (<span id="tradeCountBadge">0</span>)</button>
+                            <button class="tab-btn" data-tab="paperTab"><i class="fa-solid fa-satellite-dish"></i> 实时模拟盯盘 (30m) <span class="badge-live-dot">LIVE</span></button>
+                        </div>
+                        <div class="chart-info-badge" id="chartInfoBadge">加载中...</div>
+                    </div>
+
+                    <div class="tab-content active" id="klineTab">
+                        <div class="signal-legend-bar">
+                            <span class="legend-item"><span class="legend-badge buy">▲ 买</span> 波段开仓</span>
+                            <span class="legend-item"><span class="legend-badge sell">▼ 卖</span> 波段平仓</span>
+                            <span class="legend-item"><span class="legend-badge t0">◆ T</span> 盘中底仓做T</span>
+                            <span class="legend-item"><span class="legend-line vwap"></span> 日内 VWAP 均价线</span>
+                        </div>
+                        <div id="klineChart" class="chart-box-large"></div>
+                    </div>
+
+                    <div class="tab-content" id="equityTab">
+                        <div id="equityChart" class="chart-box-large"></div>
+                    </div>
+
+                    <div class="tab-content" id="portfolioTab">
+                        <div class="portfolio-summary-bar" id="portfolioSummaryBar">
+                            <span>点击左侧 <strong>「9股组合一键回测 (¥90万)」</strong>，一次性验证全部自选股的中频表现。</span>
+                        </div>
+                        <div id="portfolioChart" class="chart-box-medium"></div>
+                        <div class="table-responsive">
+                            <table class="trades-table">
+                                <thead>
+                                    <tr>
+                                        <th>代码</th><th>名称</th><th>K线数</th><th>交易日</th>
+                                        <th>策略收益</th><th>买入持有</th><th>超额Alpha</th>
+                                        <th>夏普</th><th>最大回撤</th><th>胜率</th><th>盈亏比PF</th>
+                                        <th>交易(做T)</th><th>做T净利</th><th>期末资产</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="portfolioTableBody">
+                                    <tr><td colspan="14" class="empty-state">尚未运行组合批测。</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="tab-content" id="tradesTab">
+                        <div class="table-responsive">
+                            <table class="trades-table">
+                                <thead>
+                                    <tr>
+                                        <th>#</th><th>类型</th><th>开仓时间</th><th>开仓价</th>
+                                        <th>平仓时间</th><th>平仓价</th><th>股数</th><th>总费用</th>
+                                        <th>净盈亏</th><th>收益率</th><th>持仓时长</th><th>平仓/做T原因</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tradesTableBody">
+                                    <tr><td colspan="12" class="empty-state">暂无交易记录</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="tab-content" id="paperTab">
+                        <div class="paper-panel">
+                            <div class="paper-summary-grid">
+                                <div class="paper-stat-card">
+                                    <span class="paper-stat-label">模拟总初始本金 (9股 × 10万)</span>
+                                    <span class="paper-stat-value" id="paperInitialCap">¥900,000.00</span>
+                                </div>
+                                <div class="paper-stat-card">
+                                    <span class="paper-stat-label">当前模拟总资产</span>
+                                    <span class="paper-stat-value" id="paperTotalEquity">¥900,000.00</span>
+                                </div>
+                                <div class="paper-stat-card">
+                                    <span class="paper-stat-label">组合盈亏 (做T累计)</span>
+                                    <span class="paper-stat-value" id="paperTotalPnl">+¥0.00 (+0.00%)</span>
+                                </div>
+                                <div class="paper-stat-card">
+                                    <span class="paper-stat-label">30分钟中频自动调度</span>
+                                    <span class="paper-stat-value small" id="paperSchedulerBadge">运行中</span>
+                                </div>
+                            </div>
+
+                            <div class="paper-controls-row">
+                                <div class="paper-actions-bar">
+                                    <button type="button" class="btn-paper-primary" id="paperScanNowBtn"><i class="fa-solid fa-radar"></i> 立即中频扫描</button>
+                                    <button type="button" class="btn-paper-secondary" id="paperReportNowBtn"><i class="fa-solid fa-table"></i> 生成今日闭市表</button>
+                                    <button type="button" class="btn-paper-danger" id="paperResetBtn"><i class="fa-solid fa-rotate-left"></i> 重置90万模拟盘</button>
+                                    <span class="paper-last-check" id="paperLastCheckText">上次扫描：尚未扫描</span>
+                                </div>
+
+                                <div class="wechat-config-box">
+                                    <div class="wechat-header">
+                                        <span><i class="fa-brands fa-weixin" style="color:#10b981;"></i> 微信通知配置 (标题带 [V2中频] 标签)</span>
+                                        <span class="wechat-status-pill" id="wechatStatusPill">检查中</span>
+                                    </div>
+                                    <div class="wechat-form-row">
+                                        <select id="wechatProvider" class="wechat-select">
+                                            <option value="serverchan">Server酱 (SendKey)</option>
+                                            <option value="pushplus">PushPlus (Token)</option>
+                                            <option value="wecom">企业微信机器人 (Webhook)</option>
+                                        </select>
+                                        <input type="password" id="wechatSecretInput" class="wechat-input" placeholder="粘贴 SendKey / Token / Webhook">
+                                        <button type="button" class="btn-paper-secondary" id="saveWechatBtn">保存配置</button>
+                                        <button type="button" class="btn-paper-primary" id="testWechatBtn">测试推送</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="paper-section-title"><i class="fa-solid fa-table-list"></i> 9股中频模拟持仓与实时 Alpha 评分</div>
+                            <div class="table-responsive">
+                                <table class="trades-table">
+                                    <thead>
+                                        <tr>
+                                            <th>代码</th><th>名称</th><th>最新价</th><th>今日涨跌</th>
+                                            <th>Alpha分</th><th>VWAP偏离</th><th>策略状态</th>
+                                            <th>持股(可卖)</th><th>成本价</th><th>总资产</th><th>累计盈亏</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="paperAccountsBody">
+                                        <tr><td colspan="11" class="empty-state">点击「立即中频扫描」拉取最新行情与信号。</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="paper-logs-grid">
+                                <div class="paper-log-card">
+                                    <div class="paper-section-title"><i class="fa-solid fa-bolt"></i> V2 模拟盘成交通知</div>
+                                    <div class="paper-log-list" id="paperTradesList"><div class="empty-state-mini">暂无成交记录</div></div>
+                                </div>
+                                <div class="paper-log-card">
+                                    <div class="paper-section-title"><i class="fa-solid fa-bell"></i> 微信推送日志</div>
+                                    <div class="paper-log-list" id="paperNotifList"><div class="empty-state-mini">暂无通知记录</div></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Add Stock Modal -->
+    <div class="modal-overlay" id="addStockModal" style="display: none;">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-folder-plus"></i> 添加自选股票 / ETF</h3>
+                <button class="modal-close-btn" id="closeAddModalBtn" type="button"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="addStockForm" class="modal-form">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="modalStockCode">6位 A股 / ETF 代码</label>
+                        <div class="input-with-action">
+                            <input type="text" id="modalStockCode" maxlength="6" placeholder="如 002463, 600036, 510500" required autocomplete="off">
+                            <span class="stock-badge" id="modalResolvedBadge">自动解析</span>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="modalStockName">标的名称</label>
+                        <input type="text" id="modalStockName" placeholder="自动识别">
+                    </div>
+                    <div class="form-group">
+                        <label for="modalStockDesc">策略备注 (可选)</label>
+                        <input type="text" id="modalStockDesc" placeholder="如：算力龙头、存储芯片等">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" id="cancelAddModalBtn">取消</button>
+                    <button type="submit" class="btn-primary"><i class="fa-solid fa-check"></i> 保存并添加</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+    <script src="/static/js/app.js?v=2.0.0"></script>
+</body>
+</html>
