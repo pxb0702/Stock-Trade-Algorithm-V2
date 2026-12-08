@@ -1,8 +1,8 @@
 """
-CLI Backtest Runner for Stock Trade Algo V2 (Middle-Frequency A-Share Quant)
+CLI Backtest Runner for 中频突破做T (midfreq_t0)
 Usage:
-    python algo_trading_v2/run_backtest.py --code 603986 --tf 60m
-    python algo_trading_v2/run_backtest.py --portfolio --tf 60m
+    python midfreq_t0/run_backtest.py --code 603986 --tf 60m
+    python midfreq_t0/run_backtest.py --portfolio --tf 60m
 """
 
 import argparse
@@ -65,7 +65,7 @@ def run_single(
         return
 
     console.print(Panel(
-        f"[bold cyan]Stock Trade Algo V2 — Middle-Frequency A-Share Backtest[/bold cyan]\n"
+        f"[bold cyan]中频突破做T (midfreq_t0) — Middle-Frequency A-Share Backtest[/bold cyan]\n"
         f"Asset: [yellow]{stock_name} ({code})[/yellow] | Timeframe: [green]{timeframe}[/green] | Bars: [white]{len(df)}[/white]\n"
         f"Range: {str(df['datetime'].iloc[0])[:16]} ~ {str(df['datetime'].iloc[-1])[:16]} | T+0做T: {'ON' if enable_t0 else 'OFF'}",
         border_style="cyan",

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stock Trade Algo V2 (:{{ server_port }}) - A股中频量化交易 & 底仓做T终端</title>
+    <title>中频突破做T (midfreq_t0 :{{ server_port }}) - A股中频量化 & 底仓做T终端</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -17,8 +17,8 @@
                 <div class="logo-icon"><i class="fa-solid fa-bolt-lightning"></i></div>
                 <div>
                     <h1 class="logo-title">
-                        STOCK TRADE ALGO
-                        <span class="badge-version">V2 中频量化 · :{{ server_port }}</span>
+                        中频突破做T
+                        <span class="badge-version">midfreq_t0 · :{{ server_port }}</span>
                     </h1>
                     <p class="logo-subtitle">A-Share Middle-Frequency Engine (30m/60m Multi-Factor Alpha + VWAP + T+1 &amp; Intraday T+0 做T)</p>
                 </div>
@@ -49,14 +49,14 @@
             </div>
 
             <div class="nav-actions">
-                <span class="system-status"><span class="dot"></span> V2 中频引擎 :{{ server_port }}</span>
+                <span class="system-status"><span class="dot"></span> 中频突破做T引擎 :{{ server_port }}</span>
             </div>
         </header>
 
         <div class="workspace">
             <aside class="sidebar">
                 <div class="panel-header">
-                    <h2><i class="fa-solid fa-sliders"></i> V2 中频参数控制台</h2>
+                    <h2><i class="fa-solid fa-sliders"></i> 中频突破做T参数控制台</h2>
                     <span class="tooltip-text">30m/60m K线 + VWAP + 做T</span>
                 </div>
 
@@ -291,7 +291,7 @@
 
                                 <div class="wechat-config-box">
                                     <div class="wechat-header">
-                                        <span><i class="fa-brands fa-weixin" style="color:#10b981;"></i> 微信通知配置 (标题带 [V2中频] 标签)</span>
+                                        <span><i class="fa-brands fa-weixin" style="color:#10b981;"></i> 微信通知配置 (标题带 [30m突破做T] 标签)</span>
                                         <span class="wechat-status-pill" id="wechatStatusPill">检查中</span>
                                     </div>
                                     <div class="wechat-form-row">
@@ -325,7 +325,7 @@
 
                             <div class="paper-logs-grid">
                                 <div class="paper-log-card">
-                                    <div class="paper-section-title"><i class="fa-solid fa-bolt"></i> V2 模拟盘成交通知</div>
+                                    <div class="paper-section-title"><i class="fa-solid fa-bolt"></i> 中频突破做T成交通知</div>
                                     <div class="paper-log-list" id="paperTradesList"><div class="empty-state-mini">暂无成交记录</div></div>
                                 </div>
                                 <div class="paper-log-card">

@@ -306,7 +306,7 @@ class PaperTradingManagerV2:
         emoji = "🔴 买入" if "BUY" in action else "🟢 卖出"
         title = f"{emoji} {ev['name']}({ev['code']}) ¥{ev['price']:.2f}"
         md = (
-            f"### {emoji}成交播报（V2 中频模拟盘）\n\n"
+            f"### {emoji}成交播报（中频突破做T模拟盘）\n\n"
             f"- **标的**: {ev['name']} (`{ev['code']}`)\n"
             f"- **操作类型**: `{ev['trade_type']}` | **{ev['reason']}**\n"
             f"- **成交时间**: `{ev['timestamp']}`\n"
@@ -652,7 +652,7 @@ class PaperTradingManagerV2:
     def format_closing_table_markdown(self, summary_data: Dict[str, Any], report_date: str) -> str:
         s = summary_data["summary"]
         lines = [
-            f"### 📊 V2 中频量化模拟盘闭市汇报（{report_date} · {s['timeframe']}周期）",
+            f"### 📊 中频突破做T模拟盘闭市汇报（{report_date} · {s['timeframe']}周期）",
             "",
             f"- **总初始本金**: ¥{s['total_initial']:,.2f}（{s['stock_count']} 支 × ¥100,000）",
             f"- **当前总资产**: **¥{s['total_equity']:,.2f}**（持仓 ¥{s['total_market_value']:,.2f} | 现金 ¥{s['total_cash']:,.2f}）",

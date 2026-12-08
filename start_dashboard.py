@@ -1,8 +1,8 @@
 """
-One-Click Launcher for Stock Trade Algo V2 (Middle-Frequency A-Share Dashboard)
-Runs on http://127.0.0.1:5002 (different from V1's 127.0.0.1:5000).
+One-Click Launcher for 中频突破做T (midfreq_t0) Dashboard
+Runs on http://127.0.0.1:5002 (different from swing_daily's 127.0.0.1:5000).
 Usage:
-    python algo_trading_v2/start_dashboard.py
+    python midfreq_t0/start_dashboard.py
 """
 
 import os
@@ -35,8 +35,8 @@ def open_browser(port: int):
 
 if __name__ == "__main__":
     print("=" * 68)
-    print("🚀 Starting Stock Trade Algo V2 (Middle-Frequency A-Share Dashboard)...")
-    print(f"📊 V2 Access URL: http://127.0.0.1:{SERVER_PORT}  (V1 stays at http://127.0.0.1:5000)")
+    print("🚀 Starting 中频突破做T (midfreq_t0) Dashboard...")
+    print(f"📊 Access URL: http://127.0.0.1:{SERVER_PORT}  (swing_daily stays at http://127.0.0.1:5000)")
     print("=" * 68)
 
     threading.Thread(target=open_browser, args=(SERVER_PORT,), daemon=True).start()

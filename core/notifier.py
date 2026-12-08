@@ -1,7 +1,7 @@
 """
-WeChat Notification Module for V2 Middle-Frequency Monitor
+WeChat Notification Module for 中频突破做T (midfreq_t0) Monitor
 Supports ServerChan, PushPlus, and WeCom Group Bot Webhook.
-Auto-seeds initial config from algo_trading_v1/data/paper_config.json if available locally.
+Auto-seeds initial config from swing_daily/data/paper_config.json if available locally.
 """
 
 import os
@@ -15,7 +15,12 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 CONFIG_FILE = os.path.join(DATA_DIR, "paper_config.json")
 LOG_FILE = os.path.join(DATA_DIR, "notification_logs.json")
-V1_CONFIG_FILE = os.path.join(os.path.dirname(BASE_DIR), "algo_trading_v1", "data", "paper_config.json")
+_PARENT_DIR = os.path.dirname(BASE_DIR)
+V1_CONFIG_FILE = (
+    os.path.join(_PARENT_DIR, "swing_daily", "data", "paper_config.json")
+    if os.path.exists(os.path.join(_PARENT_DIR, "swing_daily", "data", "paper_config.json"))
+    else os.path.join(_PARENT_DIR, "algo_trading_v1", "data", "paper_config.json")
+)
 
 DEFAULT_WECHAT_CONFIG = {
     "provider": "serverchan",
@@ -111,11 +116,15 @@ def _post_form(url: str, payload: Dict[str, str], timeout: float = 8.0) -> Dict[
         return json.loads(resp.read().decode("utf-8", errors="ignore"))
 
 
+MESSAGE_PREFIX = "[30m突破做T]"
+
+
 def send_wechat_message(title: str, markdown_content: str, event_type: str = "SIGNAL") -> Dict[str, Any]:
     cfg = load_wechat_config()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     provider = cfg.get("provider", "serverchan")
-    tagged_title = title if title.startswith("[V2") else f"[V2中频] {title}"
+    clean_title = (title or "").strip()
+    tagged_title = clean_title if clean_title.startswith(MESSAGE_PREFIX) else f"{MESSAGE_PREFIX} {clean_title}"
 
     if not cfg.get("enabled", True):
         res = {

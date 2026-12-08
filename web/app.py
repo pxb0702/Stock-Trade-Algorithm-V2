@@ -481,7 +481,7 @@ def paper_reset_api():
         summary = paper_manager_v2.reset_portfolio()
         return jsonify({
             "success": True,
-            "message": "已重置 V2 中频模拟盘账户（每只股票 ¥100,000，总计 ¥900,000）",
+            "message": "已重置 中频突破做T (midfreq_t0) 模拟盘账户（每只股票 ¥100,000，总计 ¥900,000）",
             "portfolio": summary,
         })
     except Exception as e:
@@ -507,12 +507,12 @@ def paper_wechat_test_api():
     try:
         summary = paper_manager_v2.get_status()["summary"]
         md = (
-            f"这是一条来自 **Stock Trade Algo V2 (Port {SERVER_PORT})** 的微信连接测试消息：\n\n"
+            f"这是一条来自 **中频突破做T (midfreq_t0 · Port {SERVER_PORT})** 的微信连接测试消息：\n\n"
             f"- 监控股票数：**{summary['stock_count']} 支**\n"
             f"- 模拟总资金：**¥{summary['total_equity']:,.2f}**\n"
             f"- 中频调度频率：**{summary['timeframe']} 周期（每30分钟扫描 + T+0 做T + 15:05 闭市汇报表）**\n"
         )
-        res = send_wechat_message("🔔 中频量化监控微信通道测试成功", md, event_type="TEST")
+        res = send_wechat_message("🔔 中频突破做T微信通道测试成功", md, event_type="TEST")
         return jsonify({
             "success": True,
             "result": res,
@@ -524,8 +524,8 @@ def paper_wechat_test_api():
 
 def start_server(port: int = SERVER_PORT, debug: bool = False):
     print("\n=======================================================")
-    print("🚀 Stock Trade Algo V2 (Middle-Frequency) Dashboard is running!")
-    print(f"🌐 Access V2 Dashboard at: http://127.0.0.1:{port}  (V1 runs on :5000)")
+    print("🚀 中频突破做T (midfreq_t0) Dashboard is running!")
+    print(f"🌐 Access Dashboard at: http://127.0.0.1:{port}  (swing_daily runs on :5000)")
     print("=======================================================\n")
     app.run(host=SERVER_HOST, port=port, debug=debug)
 
