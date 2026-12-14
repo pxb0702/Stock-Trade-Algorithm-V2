@@ -132,9 +132,9 @@ def resolve_stock_api():
 
 
 def _build_config_from_payload(data: dict) -> TradingConfigV2:
-    timeframe = str(data.get("timeframe", "30m")).strip()
+    timeframe = str(data.get("timeframe", "60m")).strip()
     if timeframe not in ("5m", "15m", "30m", "60m"):
-        timeframe = "30m"
+        timeframe = "60m"
     return TradingConfigV2(
         initial_cash=float(data.get("initial_cash", 100_000.0)),
         timeframe=timeframe,
@@ -510,7 +510,7 @@ def paper_wechat_test_api():
             f"这是一条来自 **中频突破做T (midfreq_t0 · Port {SERVER_PORT})** 的微信连接测试消息：\n\n"
             f"- 监控股票数：**{summary['stock_count']} 支**\n"
             f"- 模拟总资金：**¥{summary['total_equity']:,.2f}**\n"
-            f"- 中频调度频率：**{summary['timeframe']} 周期（每30分钟扫描 + T+0 做T + 15:05 闭市汇报表）**\n"
+            f"- 中频调度频率：**{summary['timeframe']} 周期（60m收盘前扫描 10:25/11:25/13:55/14:55 + T+0 做T + 15:05 闭市汇报表）**\n"
         )
         res = send_wechat_message("🔔 中频突破做T微信通道测试成功", md, event_type="TEST")
         return jsonify({

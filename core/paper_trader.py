@@ -14,7 +14,7 @@ import json
 import time
 import ctypes
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, Any, List, Optional
 
 from config import TradingConfigV2
@@ -31,7 +31,29 @@ PORTFOLIO_FILE = os.path.join(DATA_DIR, "paper_portfolio.json")
 LATEST_REPORT_MD = os.path.join(DATA_DIR, "daily_closing_report_latest.md")
 
 INITIAL_CASH_PER_STOCK = 100_000.0
-DEFAULT_SCAN_INTERVAL_SEC = 1800  # 30 minutes middle-frequency cadence
+DEFAULT_SCAN_INTERVAL_SEC = 3600  # 60 minutes middle-frequency cadence
+BAR_CLOSE_SLOTS_60M = [
+    (10 * 60 + 25, "10:25"),
+    (11 * 60 + 25, "11:25"),
+    (13 * 60 + 55, "13:55"),
+    (14 * 60 + 55, "14:55"),
+]
+
+
+def _add_trading_days(date_str: str, n_days: int) -> str:
+    """Advance YYYY-MM-DD by N Mon-Fri trading days for stop-loss cooldown."""
+    if not date_str or n_days <= 0:
+        return ""
+    try:
+        dt = datetime.strptime(date_str[:10], "%Y-%m-%d")
+    except Exception:
+        return ""
+    added = 0
+    while added < n_days:
+        dt += timedelta(days=1)
+        if dt.weekday() < 5:
+            added += 1
+    return dt.strftime("%Y-%m-%d")
 
 
 def _default_account(code: str, name: str, initial_cash: float = INITIAL_CASH_PER_STOCK) -> Dict[str, Any]:
@@ -66,12 +88,13 @@ def _default_account(code: str, name: str, initial_cash: float = INITIAL_CASH_PE
         "ema_slow": 0.0,
         "rsi": 0.0,
         "macd_hist": 0.0,
-        # Intraday T+0 state
+        # Intraday T+0 state & cooldown
         "t0_leg": None,
         "t0_ref_price": 0.0,
         "t0_qty": 0,
         "t0_open_fees": 0.0,
         "t0_done_date": "",
+        "cooldown_until_date": "",
     }
 
 
@@ -109,7 +132,7 @@ class PaperTradingManagerV2:
             "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "initial_cash_per_stock": INITIAL_CASH_PER_STOCK,
             "strategy_params": {
-                "timeframe": "30m",
+                "timeframe": "60m",
                 "scan_interval_sec": DEFAULT_SCAN_INTERVAL_SEC,
                 "take_profit_pct": 0.25,
                 "stop_loss_pct": 0.055,
@@ -117,6 +140,8 @@ class PaperTradingManagerV2:
                 "trailing_activate_pct": 0.06,
                 "max_position_pct": 0.85,
                 "entry_score_threshold": 55.0,
+                "loss_cooldown_days": 2,
+                "avoid_open_minutes": 20,
                 "enable_daily_regime": True,
                 "enable_oversold_swing": False,
                 "enable_t0": True,
@@ -126,6 +151,7 @@ class PaperTradingManagerV2:
             "daily_reports": [],
             "last_scan_time": "",
             "last_scan_epoch": 0.0,
+            "last_scan_slot": "",
             "last_daily_report_date": "",
         }
 
@@ -160,6 +186,21 @@ class PaperTradingManagerV2:
                 del portfolio["accounts"][code]
                 changed = True
 
+        # Migrate legacy 30m paper portfolio params to 60m & risk-guard defaults
+        params = portfolio.setdefault("strategy_params", {})
+        if params.get("timeframe") == "30m":
+            params["timeframe"] = "60m"
+            params["scan_interval_sec"] = DEFAULT_SCAN_INTERVAL_SEC
+            changed = True
+        for k, v in (("loss_cooldown_days", 2), ("avoid_open_minutes", 20)):
+            if k not in params:
+                params[k] = v
+                changed = True
+        for acc in portfolio["accounts"].values():
+            if "cooldown_until_date" not in acc:
+                acc["cooldown_until_date"] = ""
+                changed = True
+
         if changed:
             self.save_portfolio(portfolio)
         return portfolio
@@ -179,13 +220,15 @@ class PaperTradingManagerV2:
         p = portfolio.get("strategy_params", {})
         return TradingConfigV2(
             initial_cash=float(portfolio.get("initial_cash_per_stock", INITIAL_CASH_PER_STOCK)),
-            timeframe=str(p.get("timeframe", "30m")),
+            timeframe=str(p.get("timeframe", "60m")),
             take_profit_pct=float(p.get("take_profit_pct", 0.25)),
             stop_loss_pct=float(p.get("stop_loss_pct", 0.055)),
             atr_multiplier=float(p.get("atr_multiplier", 3.2)),
             trailing_activate_pct=float(p.get("trailing_activate_pct", 0.06)),
             max_position_pct=float(p.get("max_position_pct", 0.85)),
             entry_score_threshold=float(p.get("entry_score_threshold", 55.0)),
+            loss_cooldown_days=int(p.get("loss_cooldown_days", 2)),
+            avoid_open_minutes=int(p.get("avoid_open_minutes", 20)),
             enable_daily_regime=bool(p.get("enable_daily_regime", True)),
             enable_oversold_swing=bool(p.get("enable_oversold_swing", False)),
             enable_t0=bool(p.get("enable_t0", True)),
@@ -274,7 +317,7 @@ class PaperTradingManagerV2:
                 "total_fees": round(total_fees, 2),
                 "last_scan_time": portfolio.get("last_scan_time", ""),
                 "last_daily_report_date": portfolio.get("last_daily_report_date", ""),
-                "timeframe": portfolio.get("strategy_params", {}).get("timeframe", "30m"),
+                "timeframe": portfolio.get("strategy_params", {}).get("timeframe", "60m"),
                 "scheduler_running": bool(self._scheduler_thread and self._scheduler_thread.is_alive()),
             },
             "accounts": rows,
@@ -304,10 +347,12 @@ class PaperTradingManagerV2:
     def _notify_trade(self, ev: Dict[str, Any]) -> None:
         action = ev["action"]
         emoji = "🔴 买入" if "BUY" in action else "🟢 卖出"
+        tf_label = ev.get("timeframe", "60m")
         title = f"{emoji} {ev['name']}({ev['code']}) ¥{ev['price']:.2f}"
         md = (
-            f"### {emoji}成交播报（中频突破做T模拟盘）\n\n"
+            f"### {emoji}成交播报（{tf_label} 突破做T模拟盘）\n\n"
             f"- **标的**: {ev['name']} (`{ev['code']}`)\n"
+            f"- **信号周期**: `{tf_label}`\n"
             f"- **操作类型**: `{ev['trade_type']}` | **{ev['reason']}**\n"
             f"- **成交时间**: `{ev['timestamp']}`\n"
             f"- **成交价格**: `¥{ev['price']:.3f}`\n"
@@ -449,6 +494,8 @@ class PaperTradingManagerV2:
                             acc["highest_price_seen"] = 0.0
                             acc["trailing_stop_price"] = 0.0
                         acc["t0_leg"] = None
+                        if net_pnl < 0 and config.loss_cooldown_days > 0:
+                            acc["cooldown_until_date"] = _add_trading_days(market_date, config.loss_cooldown_days)
                         acc["signal_status"] = f"触发卖出: {exit_decision['exit_reason']}"
 
                         ev = {
@@ -457,6 +504,7 @@ class PaperTradingManagerV2:
                             "name": acc["name"],
                             "action": "SELL",
                             "trade_type": "SWING",
+                            "timeframe": config.timeframe,
                             "price": round(exec_p, 3),
                             "shares": shares_avail,
                             "amount": round(gross, 2),
@@ -500,7 +548,7 @@ class PaperTradingManagerV2:
                                 acc["signal_status"] = "T+0 高抛低吸完成"
                                 ev = {
                                     "timestamp": now_ts, "code": code, "name": acc["name"],
-                                    "action": "BUY_T0", "trade_type": "T0_REVERSE",
+                                    "action": "BUY_T0", "trade_type": "T0_REVERSE", "timeframe": config.timeframe,
                                     "price": round(exec_buy, 3), "shares": buy_qty,
                                     "amount": round(gross_c, 2), "fees": round(b_fees, 2),
                                     "net_pnl": round(spread_pnl, 2),
@@ -530,7 +578,7 @@ class PaperTradingManagerV2:
                         acc["signal_status"] = f"T+0 高抛 {qty}股待回补"
                         ev = {
                             "timestamp": now_ts, "code": code, "name": acc["name"],
-                            "action": "SELL_T0", "trade_type": "T0_REVERSE_OPEN",
+                            "action": "SELL_T0", "trade_type": "T0_REVERSE_OPEN", "timeframe": config.timeframe,
                             "price": round(exec_sell, 3), "shares": qty,
                             "amount": round(gross_p, 2), "fees": round(s_fees, 2),
                             "net_pnl": round((exec_sell - entry_p) * qty - s_fees, 2),
@@ -550,7 +598,20 @@ class PaperTradingManagerV2:
 
         # --- Case 2: Flat -> Evaluate Middle-Frequency Entry ---
         acc["trailing_stop_price"] = 0.0
+        now_dt = datetime.now()
+        now_hm = now_dt.hour * 60 + now_dt.minute
+        in_open_spike = _is_a_share_trading_window(now_dt) and now_hm < (9 * 60 + 30 + config.avoid_open_minutes)
+        cooldown_until = acc.get("cooldown_until_date", "")
+        in_cooldown = bool(cooldown_until and market_date and market_date <= cooldown_until)
+
         buy_signal = bool(last.get("raw_buy_signal", False))
+        if in_cooldown:
+            acc["signal_status"] = f"止损冷静期 (至 {cooldown_until} · Score {acc['alpha_score']:.0f})"
+            return
+        if in_open_spike:
+            acc["signal_status"] = f"早盘避刺期 (09:50前不追高 · Score {acc['alpha_score']:.0f})"
+            return
+
         if buy_signal and not is_limit_up and not is_limit_down:
             mode_label = "突破顺势" if bool(last.get("raw_buy_trend", False)) else "超跌反弹"
             if allow_trade:
@@ -579,6 +640,7 @@ class PaperTradingManagerV2:
                             "name": acc["name"],
                             "action": "BUY",
                             "trade_type": "SWING",
+                            "timeframe": config.timeframe,
                             "price": round(exec_buy_p, 3),
                             "shares": buy_shares,
                             "amount": round(gross_cost, 2),
@@ -586,7 +648,7 @@ class PaperTradingManagerV2:
                             "net_pnl": 0.0,
                             "return_pct": 0.0,
                             "alpha_score": acc["alpha_score"],
-                            "reason": f"V2中频{mode_label} (Score {acc['alpha_score']:.0f})",
+                            "reason": f"{config.timeframe}中频{mode_label} (Score {acc['alpha_score']:.0f})",
                             "cash_after": acc["cash"],
                         }
                         trade_events.append(ev)
@@ -742,7 +804,7 @@ class PaperTradingManagerV2:
             return
 
         def _loop():
-            print("[PaperSchedulerV2] Background 30m middle-frequency A-share monitor started.")
+            print("[PaperSchedulerV2] Background 60m middle-frequency A-share monitor started (checkpoints: 10:25/11:25/13:55/14:55).")
             self._keep_system_awake()
             while not self._stop_event.wait(30.0):
                 try:
@@ -750,14 +812,32 @@ class PaperTradingManagerV2:
                     now = datetime.now()
                     today_str = now.strftime("%Y-%m-%d")
                     portfolio = self.load_portfolio()
+                    tf = str(portfolio.get("strategy_params", {}).get("timeframe", "60m"))
                     interval = int(portfolio.get("strategy_params", {}).get("scan_interval_sec", DEFAULT_SCAN_INTERVAL_SEC))
 
                     if _is_a_share_trading_window(now):
-                        last_epoch = float(portfolio.get("last_scan_epoch", 0.0))
-                        last_date = str(portfolio.get("last_scan_time", ""))[:10]
-                        if last_date != today_str or (time.time() - last_epoch) >= interval:
-                            print(f"[PaperSchedulerV2] Running scheduled middle-frequency scan at {now.strftime('%H:%M:%S')}...")
-                            self.run_scan(allow_trade=True, verify_today_quote=True)
+                        hm = now.hour * 60 + now.minute
+                        if tf == "60m":
+                            # Trigger near each 60m bar completion (avoids 09:30 opening spike)
+                            due_slot = None
+                            for slot_hm, slot_label in BAR_CLOSE_SLOTS_60M:
+                                if slot_hm <= hm <= slot_hm + 4:
+                                    due_slot = f"{today_str}_{slot_label}"
+                                    break
+                            if due_slot and portfolio.get("last_scan_slot") != due_slot:
+                                print(f"[PaperSchedulerV2] Running 60m bar-close scan ({due_slot})...")
+                                res = self.run_scan(allow_trade=True, verify_today_quote=True)
+                                if not res.get("skipped"):
+                                    with self._lock:
+                                        pf = self.load_portfolio()
+                                        pf["last_scan_slot"] = due_slot
+                                        self.save_portfolio(pf)
+                        else:
+                            last_epoch = float(portfolio.get("last_scan_epoch", 0.0))
+                            last_date = str(portfolio.get("last_scan_time", ""))[:10]
+                            if (last_date != today_str or (time.time() - last_epoch) >= interval) and hm >= (9 * 60 + 50):
+                                print(f"[PaperSchedulerV2] Running scheduled {tf} scan at {now.strftime('%H:%M:%S')}...")
+                                self.run_scan(allow_trade=True, verify_today_quote=True)
 
                     elif _is_after_market_close(now):
                         if portfolio.get("last_daily_report_date") != today_str:

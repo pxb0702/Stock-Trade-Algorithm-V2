@@ -133,7 +133,7 @@ class BacktestEngineV2:
                 }
 
         # 4. Trend Breakdown
-        if close_p < ema_slow and ema_fast < ema_slow and cur_gain < -0.015:
+        if close_p < ema_slow and ema_fast < ema_slow and cur_gain < -0.025:
             return {
                 "exit_price": close_p * (1.0 - self.config.slippage_pct),
                 "exit_reason": "Trend Breakdown",
@@ -168,6 +168,8 @@ class BacktestEngineV2:
         highest_price_seen = 0.0
 
         prev_trade_date = ""
+        trading_day_idx = 0
+        cooldown_until_day_idx = -1
         t0_leg: Optional[str] = None
         t0_ref_price: float = 0.0
         t0_ref_time: str = ""
@@ -237,6 +239,7 @@ class BacktestEngineV2:
                 shares_available += shares_frozen
                 shares_frozen = 0
                 prev_trade_date = trade_date
+                trading_day_idx += 1
                 t0_leg = None
                 t0_ref_price = 0.0
                 t0_qty = 0
@@ -351,6 +354,8 @@ class BacktestEngineV2:
                     shares_available = 0
                     exited_this_bar = True
                     t0_leg = None
+                    if net_pnl < 0 and self.config.loss_cooldown_days > 0:
+                        cooldown_until_day_idx = trading_day_idx + self.config.loss_cooldown_days
                     if shares_held == 0:
                         entry_price = 0.0
                         entry_buy_fees = 0.0
@@ -492,7 +497,8 @@ class BacktestEngineV2:
                                 t0_open_fees = buy_fees
 
             # --- 4. Check Swing Entries if Flat ---
-            if shares_held == 0 and i >= warmup and i < n_bars - 1:
+            in_cooldown = trading_day_idx < cooldown_until_day_idx
+            if shares_held == 0 and not in_cooldown and i >= warmup and i < n_bars - 1:
                 buy_signal = bool(row.get("raw_buy_signal", False))
                 if buy_signal and not is_limit_up and not is_limit_down:
                     exec_buy_price = close_p * (1.0 + self.config.slippage_pct)

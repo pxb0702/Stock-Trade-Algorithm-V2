@@ -501,7 +501,7 @@ function renderPaperPortfolio(p, notifications, wechat) {
     const pnlEl = document.getElementById("paperTotalPnl");
     pnlEl.textContent = `${s.total_pnl >= 0 ? "+" : ""}¥${s.total_pnl.toFixed(2)} (${s.total_return_pct >= 0 ? "+" : ""}${s.total_return_pct.toFixed(2)}%) · T+0: ¥${s.total_t0_pnl.toFixed(0)}`;
     pnlEl.className = `paper-stat-value ${s.total_pnl >= 0 ? "pnl-pos" : "pnl-neg"}`;
-    document.getElementById("paperSchedulerBadge").textContent = s.scheduler_running ? `运行中 (${s.timeframe} / 30min)` : "已停止";
+    document.getElementById("paperSchedulerBadge").textContent = s.scheduler_running ? `运行中 (${s.timeframe} 收盘前扫描)` : "已停止";
     document.getElementById("paperLastCheckText").textContent = `上次扫描：${s.last_scan_time || "尚未扫描"}`;
 
     if (wechat) {

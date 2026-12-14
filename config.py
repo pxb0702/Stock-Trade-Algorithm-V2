@@ -20,7 +20,7 @@ TIMEFRAME_BARS_PER_DAY: Dict[str, int] = {
 class TradingConfigV2:
     # Capital & Timeframe
     initial_cash: float = 100_000.0      # Default RMB 100,000 per stock
-    timeframe: str = "30m"               # "5m" | "15m" | "30m" | "60m"
+    timeframe: str = "60m"               # "5m" | "15m" | "30m" | "60m"
 
     # A-Share Market Microstructure Rules
     lot_size: int = 100                  # Minimum order unit: 100 shares (1 手)
@@ -67,6 +67,8 @@ class TradingConfigV2:
     atr_multiplier: float = 3.2          # ATR Chandelier trailing stop distance
     trailing_activate_pct: float = 0.06  # Activate ATR Chandelier lock after +6% gain
     max_holding_days: int = 0            # Optional stagnant time-stop in trading days (0 disables)
+    loss_cooldown_days: int = 2          # Cooldown trading days after a losing exit on same stock
+    avoid_open_minutes: int = 20         # Avoid opening-bell spike buys (09:30 - 09:50)
 
     # Optional Intraday T+0 (底仓做T) on T+1-Unlocked Shares
     enable_t0: bool = True

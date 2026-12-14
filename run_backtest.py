@@ -140,7 +140,7 @@ def run_portfolio(timeframe: str = "60m", initial_cash: float = 100_000.0, enabl
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Stock Trade Algo V2 CLI Backtest")
     parser.add_argument("--code", type=str, default="002463")
-    parser.add_argument("--tf", type=str, default="30m", choices=["5m", "15m", "30m", "60m"])
+    parser.add_argument("--tf", type=str, default="60m", choices=["5m", "15m", "30m", "60m"])
     parser.add_argument("--start", type=str, default=None)
     parser.add_argument("--end", type=str, default=None)
     parser.add_argument("--capital", type=float, default=100_000.0)

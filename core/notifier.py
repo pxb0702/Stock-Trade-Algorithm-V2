@@ -116,7 +116,7 @@ def _post_form(url: str, payload: Dict[str, str], timeout: float = 8.0) -> Dict[
         return json.loads(resp.read().decode("utf-8", errors="ignore"))
 
 
-MESSAGE_PREFIX = "[30m突破做T]"
+MESSAGE_PREFIX = "[60m突破做T]"
 
 
 def send_wechat_message(title: str, markdown_content: str, event_type: str = "SIGNAL") -> Dict[str, Any]:

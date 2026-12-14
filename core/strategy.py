@@ -126,6 +126,7 @@ class MiddleFrequencyMultiFactorStrategy:
 
         trend_entry = (
             data["is_bull_regime"]
+            & (data["ema_fast"] > data["ema_slow"])
             & (donchian_breakout | ema_cross | pullback_reclaim)
             & (data["alpha_score"] >= self.entry_score_threshold)
             & (data["rsi"] < 75.0)
