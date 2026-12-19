@@ -8,7 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
-    <link rel="stylesheet" href="/static/css/style.css?v=2.0.0">
+    <link rel="stylesheet" href="/static/css/style.css?v=2.1.0">
 </head>
 <body>
     <div class="app-layout">
@@ -24,7 +24,14 @@
                 </div>
             </div>
 
-            <div class="watchlist-section">
+            <div class="nav-actions">
+                <span class="system-status"><span class="dot"></span> 中频突破做T引擎 :{{ server_port }} · 中证800</span>
+            </div>
+        </header>
+
+        <section class="stock-lists-panel" aria-label="股票观察、目标与持仓列表">
+            <div class="stock-list-row">
+                <div class="stock-list-label watch-label"><i class="fa-solid fa-star"></i> 特别观察 list</div>
                 <div class="quick-watchlist" id="watchlistContainer">
                     {% for item in watchlist %}
                     <div class="watchlist-pill {% if loop.first %}active{% endif %}" data-code="{{ item.code }}">
@@ -42,16 +49,49 @@
                     <button class="btn-add-stock-pill" id="openAddModalBtn" type="button">
                         <i class="fa-solid fa-plus"></i> 添加自选
                     </button>
-                    <button class="btn-reset-pills" id="resetWatchlistBtn" type="button" title="恢复默认自选股">
+                    <button class="btn-reset-pills" id="resetWatchlistBtn" type="button" title="恢复默认特别观察股">
                         <i class="fa-solid fa-rotate-left"></i>
                     </button>
                 </div>
             </div>
 
-            <div class="nav-actions">
-                <span class="system-status"><span class="dot"></span> 中频突破做T引擎 :{{ server_port }}</span>
+            <div class="stock-list-row">
+                <div class="stock-list-label target-label"><i class="fa-solid fa-crosshairs"></i> 最新 target list</div>
+                <div class="quick-watchlist" id="targetListContainer">
+                    {% for item in target_list %}
+                    <div class="stock-row-pill target-pill" data-code="{{ item.code }}" data-name="{{ item.name }}">
+                        <button class="pill-select-btn" type="button" title="{{ item.selection_reason or item.signal_status or item.name }}">
+                            <span class="code">{{ item.code }}</span>
+                            <span class="name">{{ item.name }}</span>
+                            <span class="pill-score">α{{ "%.0f"|format(item.alpha_score or item.selection_score or 0) }}</span>
+                        </button>
+                    </div>
+                    {% else %}
+                    <span class="list-empty-hint">暂未生成中证800目标列表</span>
+                    {% endfor %}
+                </div>
+                <span class="list-row-meta" id="targetListMeta">中证800 · {{ target_list|length }} 支{% if start_trading_date %} · {{ start_trading_date }}起{% endif %}</span>
             </div>
-        </header>
+
+            <div class="stock-list-row">
+                <div class="stock-list-label holding-label"><i class="fa-solid fa-wallet"></i> 现在持仓股票</div>
+                <div class="quick-watchlist" id="holdingsListContainer">
+                    {% for item in holdings_list %}
+                    <div class="stock-row-pill holding-pill {% if (item.position_return_pct or 0) >= 0 %}pos{% else %}neg{% endif %}" data-code="{{ item.code }}" data-name="{{ item.name }}">
+                        <button class="pill-select-btn" type="button" title="持股 {{ item.shares_held }} 股 (可卖 {{ item.shares_available }}) | 成本 ¥{{ '%.2f'|format(item.entry_price or 0) }}">
+                            <span class="code">{{ item.code }}</span>
+                            <span class="name">{{ item.name }}</span>
+                            <span class="pill-qty">{{ item.shares_held }}股</span>
+                            <span class="pill-pnl">{{ "%+.2f"|format(item.position_return_pct or 0) }}%</span>
+                        </button>
+                    </div>
+                    {% else %}
+                    <span class="list-empty-hint">暂无持仓（空仓待开盘 / 等待策略信号）</span>
+                    {% endfor %}
+                </div>
+                <span class="list-row-meta" id="holdingsListMeta">{{ holdings_list|length }} 支持仓</span>
+            </div>
+        </section>
 
         <div class="workspace">
             <aside class="sidebar">
@@ -307,7 +347,7 @@
                                 </div>
                             </div>
 
-                            <div class="paper-section-title"><i class="fa-solid fa-table-list"></i> 9股中频模拟持仓与实时 Alpha 评分</div>
+                            <div class="paper-section-title"><i class="fa-solid fa-table-list"></i> 中证800自主精选9股 · 60m中频持仓与Alpha评分（每只¥10万 · 2026-12-21开盘启用）</div>
                             <div class="table-responsive">
                                 <table class="trades-table">
                                     <thead>
@@ -374,6 +414,6 @@
     </div>
 
     <div class="toast-container" id="toastContainer"></div>
-    <script src="/static/js/app.js?v=2.0.0"></script>
+    <script src="/static/js/app.js?v=2.1.0"></script>
 </body>
 </html>

@@ -246,3 +246,113 @@ input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer;
     .workspace { flex-direction: column; }
     .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border-color); }
 }
+
+
+/* === Three-Row Stock Board (特别观察list / 最新target list / 现在持仓股票) === */
+.stock-lists-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 20px 10px;
+    background: #0b111a;
+    border-bottom: 1px solid var(--border-color);
+}
+.stock-list-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 30px;
+}
+.stock-list-label {
+    flex: 0 0 132px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    letter-spacing: 0.01em;
+}
+.stock-list-label.watch-label { color: #fbbf24; }
+.stock-list-label.target-label { color: #22d3ee; }
+.stock-list-label.holding-label { color: #f87171; }
+.stock-lists-panel .quick-watchlist {
+    flex: 1;
+    max-width: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 2px 2px;
+    scrollbar-width: thin;
+}
+.stock-row-pill {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+}
+.stock-row-pill .pill-select-btn {
+    padding: 4px 10px;
+    gap: 5px;
+}
+.stock-row-pill.target-pill {
+    border-color: rgba(34, 211, 238, 0.35);
+    background: rgba(6, 182, 212, 0.08);
+}
+.stock-row-pill.target-pill:hover,
+.stock-row-pill.target-pill.active {
+    border-color: #22d3ee;
+    background: rgba(6, 182, 212, 0.22);
+}
+.stock-row-pill.holding-pill.pos {
+    border-color: rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.10);
+}
+.stock-row-pill.holding-pill.neg {
+    border-color: rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.10);
+}
+.stock-row-pill.holding-pill.active {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.pill-score {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(34, 211, 238, 0.18);
+    color: #67e8f9;
+    font-weight: 700;
+}
+.pill-qty {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--text-secondary);
+}
+.pill-pnl {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+.holding-pill.pos .pill-pnl { color: #f87171; }
+.holding-pill.neg .pill-pnl { color: #34d399; }
+.list-row-meta {
+    flex: 0 0 auto;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    white-space: nowrap;
+}
+.list-empty-hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    padding: 3px 10px;
+    border: 1px dashed var(--border-color);
+    border-radius: 999px;
+    white-space: nowrap;
+}

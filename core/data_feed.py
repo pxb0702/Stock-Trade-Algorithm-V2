@@ -210,7 +210,7 @@ def fetch_intraday_tencent(code: str, timeframe: str = "30m", count: int = 640) 
         prefix = get_market_prefix(clean_code)
         symbol = f"{prefix}{clean_code}"
         mins = timeframe.replace("m", "")
-        url = f"https://ifzq.gtimg.cn/appstock/app/kline/mkline?param={symbol},m{mins},,{count}"
+        url = f"http://ifzq.gtimg.cn/appstock/app/kline/mkline?param={symbol},m{mins},,{count}"
         resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=6)
         if resp.status_code != 200:
             return None
@@ -489,9 +489,10 @@ def load_daily_data(
     clean_code = "".join(filter(str.isdigit, str(code))) or "002463"
     end_str = end_date or datetime.now().strftime("%Y-%m-%d")
     cache_file = os.path.join(CACHE_DIR, f"{clean_code}_daily.csv")
+    csi_cache_file = os.path.join(CACHE_DIR, "csi800", f"{clean_code}_daily.csv")
     v1_cache_file = os.path.join(V1_CACHE_DIR, f"{clean_code}_daily.csv")
 
-    for path, ttl in [(cache_file, 21600), (v1_cache_file, 21600)]:
+    for path, ttl in [(cache_file, 21600), (csi_cache_file, 57600), (v1_cache_file, 21600)]:
         if use_cache and os.path.exists(path):
             try:
                 if time.time() - os.path.getmtime(path) < ttl:
@@ -502,7 +503,38 @@ def load_daily_data(
             except Exception:
                 pass
 
-    df = _fetch_daily_yfinance(clean_code, start_date=start_date, end_date=end_str)
+    # Try fast Tencent HTTP daily qfq first
+    df = None
+    try:
+        prefix = get_market_prefix(clean_code)
+        sym = f"{prefix}{clean_code}"
+        t_url = f"http://ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,{start_date},{end_str},320,qfq"
+        req = urllib.request.Request(t_url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        node = ((payload or {}).get("data") or {}).get(sym) or {}
+        raw_rows = node.get("qfqday") or node.get("day") or []
+        if len(raw_rows) >= 20:
+            is_star = clean_code.startswith(("688", "689"))
+            rows = []
+            for r in raw_rows:
+                if len(r) < 6:
+                    continue
+                op, cl, hi, lo, rv = float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5])
+                if cl <= 0 or op <= 0:
+                    continue
+                vs = rv if is_star else rv * 100.0
+                rows.append({"date": str(r[0])[:10], "open": op, "high": hi, "low": lo, "close": cl, "volume": rv, "turnover": round(vs * cl, 2)})
+            if len(rows) >= 20:
+                df = pd.DataFrame(rows)
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.drop_duplicates("date").sort_values("date").reset_index(drop=True)
+                df["pct_change"] = (df["close"].pct_change().fillna(0.0) * 100.0).round(2)
+    except Exception:
+        df = None
+
+    if df is None or len(df) < 10:
+        df = _fetch_daily_yfinance(clean_code, start_date=start_date, end_date=end_str)
     if df is None or len(df) < 10:
         df = _fetch_daily_akshare(clean_code, start_date=start_date, end_date=end_str)
 
@@ -513,7 +545,7 @@ def load_daily_data(
             pass
         return df
 
-    for path in (cache_file, v1_cache_file):
+    for path in (cache_file, csi_cache_file, v1_cache_file):
         if os.path.exists(path):
             try:
                 df = pd.read_csv(path)
